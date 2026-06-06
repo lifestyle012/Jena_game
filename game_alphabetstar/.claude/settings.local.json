@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -m http.server 8181)",
+      "Bash(Start-Sleep -Seconds 2)",
+      "Bash(Invoke-WebRequest -Uri \"http://localhost:8181/index.html\" -UseBasicParsing)",
+      "Bash(Select-Object -ExpandProperty StatusCode)",
+      "PowerShell(Start-Sleep -Seconds 1; \\(Invoke-WebRequest -Uri \"http://localhost:8181/index.html\" -UseBasicParsing\\).StatusCode)",
+      "PowerShell(Start-Process \"http://localhost:8181/index.html\")",
+      "Read(//mnt/c/claude/game_alphabetstar/**)"
+    ]
+  }
+}

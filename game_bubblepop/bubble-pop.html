@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>버블 팝!</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after {
+      margin: 0; padding: 0; box-sizing: border-box;
+    }
+
+    body {
+      width: 100vw;
+      height: 100vh;
+      background: linear-gradient(180deg, #b8e4f7 0%, #e8f4fd 100%);
+      overflow: hidden;
+      font-family: 'Jua', sans-serif;
+      position: relative;
+      user-select: none;
+    }
+
+    /* ── HUD ─────────────────────────────────────────── */
+    #hud {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 60px;
+      background: rgba(255, 255, 255, 0.75);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      font-size: 1.4rem;
+    }
+
+    #stars-area {
+      display: flex;
+      gap: 2px;
+      align-items: center;
+    }
+
+    .hud-star {
+      display: inline-block;
+      font-size: 1.4rem;
+      animation: bounceIn 0.4s ease-out forwards;
+      transform-origin: center;
+    }
+
+    @keyframes bounceIn {
+      0%   { transform: scale(0); }
+      70%  { transform: scale(1.3); }
+      100% { transform: scale(1); }
+    }
+
+    #pause-btn {
+      background: rgba(255, 200, 100, 0.85);
+      border: none;
+      border-radius: 8px;
+      padding: 6px 16px;
+      font-family: 'Jua', sans-serif;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: background 0.15s;
+      white-space: nowrap;
+    }
+
+    #pause-btn:hover {
+      background: rgba(255, 175, 50, 0.95);
+    }
+
+    /* ── 게임 영역 ────────────────────────────────────── */
+    #game-area {
+      position: absolute;
+      top: 60px; left: 0;
+      width: 100%;
+      height: calc(100vh - 60px);
+      overflow: hidden;
+    }
+
+    /* ── 버블 이동 컨테이너 ───────────────────────────── */
+    .bubble-mover {
+      position: absolute;
+      top: 0;
+      pointer-events: none;
+    }
+
+    @keyframes floatUp {
+      from { transform: translateY(110vh); }
+      to   { transform: translateY(-120px); }
+    }
+
+    /* ── 버블 비주얼 + 인터랙션 ───────────────────────── */
+    .bubble {
+      position: absolute;
+      top: 0; left: 0;
+      border-radius: 50%;
+      opacity: 0.85;
+      cursor: pointer;
+      pointer-events: auto;
+      transition: transform 0.15s ease-out;
+    }
+
+    .bubble:hover {
+      transform: scale(1.1);
+    }
+
+    /* 만 3세 클릭 정확도를 위한 히트박스 확장 (+10px) */
+    .bubble::after {
+      content: '';
+      position: absolute;
+      inset: -10px;
+      border-radius: 50%;
+      cursor: pointer;
+    }
+
+    /* ── 파티클 ───────────────────────────────────────── */
+    @keyframes particleFly {
+      from { opacity: 1; transform: translate(0, 0) scale(1); }
+      to   { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(0.2); }
+    }
+
+    .particle {
+      position: fixed;       /* viewport 기준 좌표 그대로 사용 */
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 50;
+      animation: particleFly 0.5s ease-out forwards;
+    }
+
+    /* ── 일시정지 오버레이 ────────────────────────────── */
+    #pause-overlay {
+      display: none;
+      position: fixed;
+      top: 60px; left: 0;
+      width: 100%; height: calc(100vh - 60px);
+      background: rgba(255, 255, 255, 0.35);
+      z-index: 90;
+      align-items: center;
+      justify-content: center;
+      font-size: 2.5rem;
+      color: rgba(70, 70, 130, 0.65);
+      pointer-events: none;
+    }
+
+    #pause-overlay.visible {
+      display: flex;
+    }
+
+    /* ── 30개 달성 축하 화면 ──────────────────────────── */
+    #celebration {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(255, 240, 200, 0.95);
+      z-index: 200;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      text-align: center;
+    }
+
+    #celebration.visible {
+      display: flex;
+    }
+
+    #celebration h1 {
+      font-size: 3rem;
+      color: #b84000;
+      line-height: 1.4;
+    }
+
+    #celebration .cel-stars {
+      font-size: 2.8rem;
+      letter-spacing: 6px;
+    }
+
+    /* 컨페티 별 */
+    .confetti-star {
+      position: fixed;
+      font-size: 1.6rem;
+      pointer-events: none;
+      z-index: 201;
+      animation: confettiFall var(--dur) var(--delay) linear forwards;
+    }
+
+    @keyframes confettiFall {
+      0%   { top: -60px; opacity: 1;   transform: rotate(0deg) scale(1); }
+      100% { top: 110vh; opacity: 0.5; transform: rotate(540deg) scale(0.8); }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- HUD -->
+  <div id="hud">
+    <span id="counter">🫧 0개 터트림!</span>
+    <div id="stars-area"></div>
+    <button id="pause-btn">일시정지 ⏸</button>
+  </div>
+
+  <!-- 게임 영역: 버블은 여기 안에 생성됨 -->
+  <div id="game-area"></div>
+
+  <!-- 일시정지 오버레이 -->
+  <div id="pause-overlay">⏸ 잠깐 멈춤</div>
+
+  <!-- 30개 달성 축하 화면 -->
+  <div id="celebration">
+    <h1>🎉 와! 30개 다 터뜨렸어요! 🎉</h1>
+    <div class="cel-stars">⭐⭐⭐⭐⭐⭐</div>
+  </div>
+
+<script>
+  const COLORS = ['#FFB3C1', '#B3D9FF', '#B3F5C8', '#FFF0A0', '#DDB3FF', '#FFD4B3'];
+
+  let audioCtx    = null;
+  let popCount    = 0;
+  let isPaused    = false;
+  let celebrating = false;
+  let refillTimer = null;
+
+  const gameArea     = document.getElementById('game-area');
+  const counterEl    = document.getElementById('counter');
+  const starsArea    = document.getElementById('stars-area');
+  const pauseBtn     = document.getElementById('pause-btn');
+  const pauseOverlay = document.getElementById('pause-overlay');
+  const celebration  = document.getElementById('celebration');
+
+  // ── 오디오 ──────────────────────────────────────────────────────────────
+  function initAudio() {
+    if (!audioCtx)
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+
+  function playPopSound() {
+    initAudio();
+    const osc  = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.type = 'sine';
+    const t = audioCtx.currentTime;
+    osc.frequency.setValueAtTime(350, t);
+    osc.frequency.exponentialRampToValueAtTime(120, t + 0.15);
+    gain.gain.setValueAtTime(0.4, t);
+    gain.gain.linearRampToValueAtTime(0, t + 0.15);
+    osc.start(t);
+    osc.stop(t + 0.15);
+    osc.addEventListener('ended', () => osc.disconnect());
+  }
+
+  function playStarSound() {
+    initAudio();
+    const t = audioCtx.currentTime;
+    [[523, 0, 0.1], [659, 0.08, 0.18], [784, 0.16, 0.3]].forEach(([freq, s, e]) => {
+      const osc  = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t + s);
+      gain.gain.setValueAtTime(0.3, t + s);
+      gain.gain.linearRampToValueAtTime(0, t + e);
+      osc.start(t + s);
+      osc.stop(t + e + 0.01);
+      osc.addEventListener('ended', () => osc.disconnect());
+    });
+  }
+
+  function playFanfareSound() {
+    initAudio();
+    const t = audioCtx.currentTime;
+    [523, 659, 784, 1047, 1319].forEach((freq, i) => {
+      const osc  = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.type = 'triangle';
+      const s = i * 0.12, e = s + 0.12;
+      osc.frequency.setValueAtTime(freq, t + s);
+      gain.gain.setValueAtTime(0.35, t + s);
+      gain.gain.linearRampToValueAtTime(0, t + e);
+      osc.start(t + s);
+      osc.stop(t + e + 0.01);
+      osc.addEventListener('ended', () => osc.disconnect());
+    });
+  }
+  // ────────────────────────────────────────────────────────────────────────
+
+  function rand(min, max) {
+    return Math.random() * (max - min) + min;
+  }
+
+  // ── HUD ─────────────────────────────────────────────────────────────────
+  function updateCounter() {
+    counterEl.textContent = `🫧 ${popCount}개 터트림!`;
+  }
+
+  function addStarToHUD() {
+    if (starsArea.children.length >= 6) return;
+    const star = document.createElement('span');
+    star.className   = 'hud-star';
+    star.textContent = '⭐';
+    starsArea.appendChild(star);
+  }
+  // ────────────────────────────────────────────────────────────────────────
+
+  function createBubble() {
+    const size  = Math.round(rand(60, 120));
+    const color = COLORS[Math.floor(rand(0, COLORS.length))];
+    const left  = rand(5, 90);
+    const dur   = rand(4, 9).toFixed(2);
+
+    const mover = document.createElement('div');
+    mover.className = 'bubble-mover';
+    mover.style.left      = `${left}%`;
+    mover.style.width     = `${size}px`;
+    mover.style.height    = `${size}px`;
+    mover.style.animation = `floatUp ${dur}s linear forwards`;
+
+    const bubble = document.createElement('div');
+    bubble.className     = 'bubble';
+    bubble.style.width   = `${size}px`;
+    bubble.style.height  = `${size}px`;
+    bubble.style.background = `radial-gradient(
+      circle at 35% 30%,
+      rgba(255,255,255,0.9)  0%,
+      rgba(255,255,255,0.3) 40%,
+      ${color}              70%,
+      ${color}             100%
+    )`;
+    bubble.style.boxShadow = [
+      'inset -3px -4px 10px rgba(0,0,0,0.10)',
+      'inset  3px  3px 10px rgba(255,255,255,0.65)',
+      '0 4px 15px rgba(0,0,0,0.10)'
+    ].join(', ');
+
+    bubble.addEventListener('click', () => popBubble(mover, bubble, color));
+    mover.addEventListener('animationend', () => mover.remove());
+
+    mover.appendChild(bubble);
+    gameArea.appendChild(mover);
+  }
+
+  function popBubble(mover, bubble, color) {
+    if (isPaused || celebrating) return;
+
+    bubble.style.transition    = 'transform 0.3s ease-out, opacity 0.3s ease-out';
+    bubble.style.transform     = 'scale(1.6)';
+    bubble.style.opacity       = '0';
+    bubble.style.pointerEvents = 'none';
+    mover.style.animationPlayState = 'paused';
+
+    popCount++;
+    updateCounter();
+
+    if (popCount === 30) {
+      playFanfareSound();
+      addStarToHUD();
+      setTimeout(showCelebration, 400);
+    } else if (popCount % 5 === 0) {
+      playStarSound();
+      addStarToHUD();
+    } else {
+      playPopSound();
+    }
+
+    const rect = bubble.getBoundingClientRect();
+    createParticles(
+      rect.left + rect.width  / 2,
+      rect.top  + rect.height / 2,
+      color
+    );
+
+    setTimeout(() => mover.remove(), 320);
+  }
+
+  function createParticles(cx, cy, color) {
+    for (let i = 0; i < 5; i++) {
+      const pSize = rand(8, 16);
+      const angle = rand(0, 360);
+      const dist  = rand(40, 70);
+      const rad   = angle * Math.PI / 180;
+
+      const p = document.createElement('div');
+      p.className        = 'particle';
+      p.style.width      = `${pSize}px`;
+      p.style.height     = `${pSize}px`;
+      p.style.left       = `${cx - pSize / 2}px`;
+      p.style.top        = `${cy - pSize / 2}px`;
+      p.style.background = color;
+      p.style.setProperty('--tx', `${(Math.cos(rad) * dist).toFixed(1)}px`);
+      p.style.setProperty('--ty', `${(Math.sin(rad) * dist).toFixed(1)}px`);
+
+      document.body.appendChild(p);
+      p.addEventListener('animationend', () => p.remove());
+    }
+  }
+
+  // ── 일시정지 ─────────────────────────────────────────────────────────────
+  function togglePause() {
+    if (celebrating) return;
+    isPaused = !isPaused;
+
+    if (isPaused) {
+      gameArea.querySelectorAll('.bubble-mover').forEach(m => {
+        m.style.animationPlayState = 'paused';
+      });
+      clearInterval(refillTimer);
+      refillTimer = null;
+      pauseOverlay.classList.add('visible');
+      pauseBtn.textContent = '계속하기 ▶';
+    } else {
+      gameArea.querySelectorAll('.bubble-mover').forEach(m => {
+        m.style.animationPlayState = 'running';
+      });
+      startRefillTimer();
+      pauseOverlay.classList.remove('visible');
+      pauseBtn.textContent = '일시정지 ⏸';
+    }
+  }
+  // ────────────────────────────────────────────────────────────────────────
+
+  // ── 30개 달성 축하 ───────────────────────────────────────────────────────
+  function showCelebration() {
+    celebrating = true;
+    clearInterval(refillTimer);
+    refillTimer = null;
+    gameArea.querySelectorAll('.bubble-mover').forEach(m => {
+      m.style.animationPlayState = 'paused';
+    });
+
+    // 컨페티 별 15개
+    for (let i = 0; i < 15; i++) {
+      const s = document.createElement('div');
+      s.className   = 'confetti-star';
+      s.textContent = '⭐';
+      s.style.left  = `${rand(2, 95)}%`;
+      s.style.setProperty('--dur',   `${rand(1.5, 3.0).toFixed(2)}s`);
+      s.style.setProperty('--delay', `${rand(0,   2.0).toFixed(2)}s`);
+      document.body.appendChild(s);
+      s.addEventListener('animationend', () => s.remove());
+    }
+
+    celebration.classList.add('visible');
+
+    setTimeout(() => {
+      celebration.style.transition = 'opacity 0.6s';
+      celebration.style.opacity    = '0';
+      setTimeout(() => {
+        celebration.classList.remove('visible');
+        celebration.style.transition = '';
+        celebration.style.opacity    = '';
+        resetGame();
+      }, 600);
+    }, 5000);
+  }
+
+  function resetGame() {
+    popCount    = 0;
+    celebrating = false;
+    updateCounter();
+    starsArea.innerHTML = '';
+
+    gameArea.querySelectorAll('.bubble-mover').forEach(m => m.remove());
+
+    if (isPaused) {
+      isPaused = false;
+      pauseOverlay.classList.remove('visible');
+      pauseBtn.textContent = '일시정지 ⏸';
+    }
+
+    refill();
+    startRefillTimer();
+  }
+  // ────────────────────────────────────────────────────────────────────────
+
+  function refill() {
+    if (isPaused || celebrating) return;
+    const current = gameArea.querySelectorAll('.bubble-mover').length;
+    const target  = Math.round(rand(8, 15));
+    for (let i = current; i < target; i++) createBubble();
+  }
+
+  function startRefillTimer() {
+    if (refillTimer) clearInterval(refillTimer);
+    refillTimer = setInterval(refill, 500);
+  }
+
+  pauseBtn.addEventListener('click', togglePause);
+
+  updateCounter();
+  refill();
+  startRefillTimer();
+</script>
+</body>
+</html>

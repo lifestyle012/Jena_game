@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Alphabet Star</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka+One&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; cursor: none !important; }
+  body { background: #0a0e27; overflow: hidden; font-family: 'Segoe UI', sans-serif; }
+  canvas { display: block; position: fixed; top: 0; left: 0; }
+
+  /* ── HUD ─────────────────────────────────────────────── */
+  #hud {
+    position: fixed; top: 0; left: 0; right: 0; height: 70px;
+    background: rgba(0,0,0,0.45);
+    backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 24px; z-index: 20; color: #fff;
+  }
+  .hud-left { font-size: 22px; font-weight: 600; min-width: 160px; }
+  .hud-left #hud-letter   { color: #FFC107; }
+  .hud-left #hud-progress { color: rgba(255,255,255,0.65); font-size: 18px; }
+  .hud-center { display: flex; gap: 10px; align-items: center; }
+  .gauge-star {
+    font-size: 30px; line-height: 1;
+    filter: grayscale(1) brightness(0.4);
+    transition: filter 0.25s, transform 0.25s;
+    transform: scale(0.88);
+  }
+  .gauge-star.filled { filter: none; transform: scale(1.18); }
+  .hud-right { display: flex; gap: 10px; align-items: center; min-width: 160px; justify-content: flex-end; }
+  .hud-btn {
+    width: 40px; height: 40px; border-radius: 50%;
+    background: rgba(255,255,255,0.12); border: 2px solid rgba(255,255,255,0.28);
+    color: #fff; font-size: 18px;
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.15s, transform 0.1s; line-height: 1;
+  }
+  .hud-btn:hover  { background: rgba(255,255,255,0.22); }
+  .hud-btn:active { transform: scale(0.88); }
+
+  /* ── 힌트 버튼 (floating, 70px, pulse) ─────────────── */
+  #hint-btn {
+    position: fixed; bottom: 24px; right: 24px;
+    width: 70px; height: 70px; border-radius: 50%;
+    background: #FFC107; border: 4px solid rgba(255,255,255,0.45);
+    font-size: 30px; z-index: 20;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 4px 20px rgba(255,193,7,0.55);
+    animation: hintPulse 2.5s ease-in-out infinite;
+    transition: transform 0.1s;
+  }
+  #hint-btn:active { transform: scale(0.88) !important; animation: none; }
+  @keyframes hintPulse {
+    0%,100% { box-shadow: 0 4px 20px rgba(255,193,7,0.55), 0 0 0 0   rgba(255,193,7,0.55); }
+    70%      { box-shadow: 0 4px 20px rgba(255,193,7,0.55), 0 0 0 18px rgba(255,193,7,0);   }
+  }
+
+  /* ── 정답 flash 오버레이 ───────────────────────────── */
+  #flash-overlay {
+    position: fixed; inset: 0;
+    background: rgba(255,255,255,0);
+    pointer-events: none; z-index: 35;
+  }
+
+  /* ── 보너스 팝업 (CSS 애니메이션) ─────────────────── */
+  #bonus-gif-wrap {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    z-index: 25; pointer-events: none;
+    opacity: 0; transition: opacity 0.25s ease;
+  }
+  #bonus-gif-wrap.active { opacity: 1; }
+  #bonus-anim {
+    width: min(44vw, 44vh); height: min(44vw, 44vh);
+    border-radius: 50%;
+    background: radial-gradient(circle at 38% 32%,
+      #fff9c4 0%, #ffe066 18%, #ff9f00 45%, #ff4d6d 72%, #7b2ff7 100%);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 2%;
+    animation: bonusPop 0.48s cubic-bezier(0.34,1.56,0.64,1) forwards;
+    box-shadow:
+      0 0 0 5px rgba(255,193,7,0.8),
+      0 0 0 10px rgba(255,193,7,0.3),
+      0 0 60px rgba(255,193,7,0.7),
+      0 0 120px rgba(255,80,0,0.45);
+    position: relative; overflow: visible;
+  }
+  /* 회전하는 외부 링 */
+  #bonus-anim::before {
+    content: '';
+    position: absolute; inset: -14px; border-radius: 50%;
+    background: conic-gradient(
+      #ff4d6d, #ff9f00, #ffe066, #7bff7b, #4dc8ff, #b07bff, #ff4d6d
+    );
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 8px), #fff calc(100% - 7px));
+    mask:         radial-gradient(farthest-side, transparent calc(100% - 8px), #fff calc(100% - 7px));
+    animation: ringRotate 1.2s linear infinite;
+  }
+  /* 튀어나오는 작은 별들 */
+  #bonus-anim::after {
+    content: '⭐ ✨ 🌟 💫 ⭐ ✨';
+    position: absolute; inset: -30px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: min(3vw, 3vh);
+    letter-spacing: min(2.2vw, 2.2vh);
+    animation: sparkleRotate 3s linear infinite;
+    white-space: nowrap; text-align: center;
+  }
+  .bonus-icon {
+    font-size: min(14vw, 14vh); line-height: 1;
+    animation: iconSpin 0.7s cubic-bezier(0.34,1.56,0.64,1) forwards;
+    filter: drop-shadow(0 4px 8px rgba(0,0,0,0.35));
+  }
+  .bonus-text {
+    font-family: 'Fredoka One', cursive;
+    font-size: min(8vw, 8vh); color: #fff; line-height: 1;
+    text-shadow:
+      0 3px 0 rgba(0,0,0,0.25),
+      0 0 24px rgba(255,240,100,0.9),
+      0 0 48px rgba(255,180,0,0.6);
+    animation: textBounce 0.55s cubic-bezier(0.34,1.56,0.64,1) 0.18s both;
+  }
+  .bonus-sub {
+    font-size: min(3.8vw, 3.8vh); color: rgba(255,255,255,0.95);
+    font-weight: bold; letter-spacing: 0.04em;
+    animation: textBounce 0.55s cubic-bezier(0.34,1.56,0.64,1) 0.32s both;
+    text-shadow: 0 2px 6px rgba(0,0,0,0.3);
+  }
+  @keyframes bonusPop {
+    from { transform: scale(0.25) rotate(-12deg); }
+    to   { transform: scale(1)    rotate(0deg);   }
+  }
+  @keyframes iconSpin {
+    from { transform: rotate(-200deg) scale(0.3); }
+    to   { transform: rotate(0deg)    scale(1);   }
+  }
+  @keyframes textBounce {
+    from { transform: translateY(16px); opacity: 0; }
+    to   { transform: translateY(0);    opacity: 1; }
+  }
+  @keyframes ringRotate     { to { transform: rotate(360deg);  } }
+  @keyframes sparkleRotate  { to { transform: rotate(-360deg); } }
+
+  /* ── 일시정지 오버레이 ─────────────────────────────── */
+  #pause-overlay {
+    position: fixed; inset: 0;
+    background: rgba(10,14,39,0.72);
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    display: none; align-items: center; justify-content: center;
+    z-index: 30; color: #fff; font-size: 56px; font-weight: bold; letter-spacing: 0.06em;
+  }
+  #pause-overlay.active { display: flex; }
+
+  /* ── 완주 축하 오버레이 ────────────────────────────── */
+  #celebration {
+    position: fixed; inset: 0; background: rgba(10,14,39,0.85);
+    display: none; flex-direction: column;
+    align-items: center; justify-content: center;
+    z-index: 40; color: #fff; gap: 8px;
+  }
+  #celebration.active { display: flex; }
+  .cele-star {
+    font-size: 120px;
+    animation: starBounce 0.65s cubic-bezier(0.34,1.56,0.64,1) forwards;
+  }
+  @keyframes starBounce {
+    from { transform: scale(0);   opacity: 0; }
+    70%  { transform: scale(1.2); opacity: 1; }
+    to   { transform: scale(1);   opacity: 1; }
+  }
+  .cele-title {
+    font-size: 72px; font-weight: bold; margin-top: 8px;
+    text-shadow: 0 0 32px #FFC107, 0 0 64px rgba(255,193,7,0.4);
+  }
+  .cele-sub      { font-size: 28px; color: rgba(255,255,255,0.78); margin-top: 4px; }
+  .cele-countdown{ font-size: 16px; color: rgba(255,193,7,0.65); margin-top: 20px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<!-- HUD -->
+<div id="hud">
+  <div class="hud-left">
+    진행:&nbsp;<span id="hud-letter">-</span>&nbsp;·&nbsp;<span id="hud-progress">0/26</span>
+  </div>
+  <div class="hud-center">
+    <span class="gauge-star" id="gs0">⭐</span>
+    <span class="gauge-star" id="gs1">⭐</span>
+    <span class="gauge-star" id="gs2">⭐</span>
+    <span class="gauge-star" id="gs3">⭐</span>
+    <span class="gauge-star" id="gs4">⭐</span>
+  </div>
+  <div class="hud-right">
+    <button class="hud-btn" id="pause-btn" title="일시정지">⏸</button>
+  </div>
+</div>
+
+<!-- 힌트 버튼 (floating) -->
+<button id="hint-btn">🔊</button>
+
+<!-- 정답 flash -->
+<div id="flash-overlay"></div>
+
+<!-- 보너스 팝업 -->
+<div id="bonus-gif-wrap">
+  <div id="bonus-anim">
+    <div class="bonus-icon">⭐</div>
+    <div class="bonus-text">GREAT!</div>
+    <div class="bonus-sub">5 in a row! 🌟</div>
+  </div>
+</div>
+
+<!-- 일시정지 오버레이 -->
+<div id="pause-overlay">잠깐 멈춤</div>
+
+<!-- 완주 축하 오버레이 -->
+<div id="celebration">
+  <div class="cele-star">⭐</div>
+  <div class="cele-title">완성! 🎉</div>
+  <div class="cele-sub">A부터 Z까지 다 맞혔어요!</div>
+  <div class="cele-countdown" id="cele-countdown"></div>
+</div>
+
+<script>
+// ── CONFIG: 매직 넘버 전용 객체 ───────────────────────────
+const CONFIG = {
+  hudHeight:        80,     // HTML HUD 70px + 10px 버퍼
+  starRadiusOuter:  110,
+  starRadiusInner:  44,
+  hitRadius:        130,
+  margin:           120,
+  minDist:          300,    // 별 중심 간 최소 거리(px)
+  shakePx:          15,     // 오답 흔들기 진폭(px)
+  shakeDuration:    450,    // 오답 흔들기 지속(ms) — 약 3회 진동
+  particleCount:    20,
+  confettiCount:    80,
+  fontFamily:       '"Fredoka One", cursive',
+  starColor:        '#FFC107',
+  starFill:         'rgba(255,193,7,0.28)',
+};
+
+const ALPHABETS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+
+const canvas = document.getElementById('c');
+const ctx    = canvas.getContext('2d');
+
+let W, H;
+let bgStars   = [];
+let stars     = [];
+let particles = [];
+let confetti  = [];
+
+// ── 게임 상태 변수 ────────────────────────────────────────
+let audioCtx       = null;
+let alphabetQueue  = [];
+let currentLetter  = '';
+let waitingForNext = false;
+let questionTimer  = null;
+let correctCount   = 0;
+let isPaused       = false;
+let rafId          = null;
+
+// ── 커서 추적 변수 ────────────────────────────────────────
+let mouseX = -300, mouseY = -300;
+let cursorOnStar = false;
+
+// ── DOM refs ──────────────────────────────────────────────
+const hudLetter      = document.getElementById('hud-letter');
+const hudProgress    = document.getElementById('hud-progress');
+const gaugeStars     = [...document.querySelectorAll('.gauge-star')];
+const hintBtn        = document.getElementById('hint-btn');
+const pauseBtn       = document.getElementById('pause-btn');
+const pauseOverlay   = document.getElementById('pause-overlay');
+const celebrationDiv = document.getElementById('celebration');
+const celeCountdown  = document.getElementById('cele-countdown');
+const bonusGifWrap   = document.getElementById('bonus-gif-wrap');
+const bonusAnim      = document.getElementById('bonus-anim');
+const flashOverlay   = document.getElementById('flash-overlay');
+let   bonusGifTimer  = null;
+
+// ── 캔버스를 윈도우 크기에 맞춤 ──────────────────────────
+function resize() {
+  W = canvas.width  = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  buildBgStars();
+}
+
+// ── 배경 흰 점 100개 생성 ────────────────────────────────
+function buildBgStars() {
+  bgStars = [];
+  for (let i = 0; i < 100; i++) {
+    bgStars.push({
+      x: Math.random() * W, y: Math.random() * H,
+      r: Math.random() * 1.4 + 0.4,
+      phase: Math.random() * Math.PI * 2,
+      speed: Math.random() * 0.02 + 0.01
+    });
+  }
+}
+
+// ── HUD 영역을 피해 겹치지 않는 랜덤 좌표 반환 ──────────
+function randomPos(existing) {
+  const { hudHeight: hh, margin: m, minDist: md } = CONFIG;
+  for (let t = 0; t < 300; t++) {
+    const x = m + Math.random() * (W - m * 2);
+    const y = hh + m + Math.random() * (H - hh - m * 2);
+    let ok = true;
+    for (const s of existing) {
+      const dx = s.x - x, dy = s.y - y;
+      if (Math.sqrt(dx*dx + dy*dy) < md) { ok = false; break; }
+    }
+    if (ok) return { x, y };
+  }
+  return { x: m + Math.random() * (W - m * 2), y: hh + m + Math.random() * (H - hh - m * 2) };
+}
+
+// ── 알파벳 26자를 섞어 큐 생성 ───────────────────────────
+function shuffleQueue() {
+  alphabetQueue = [...ALPHABETS].sort(() => Math.random() - 0.5);
+}
+
+// ── HUD 텍스트와 게이지 별 동기화 ────────────────────────
+function updateHUD() {
+  hudLetter.textContent   = currentLetter;
+  hudProgress.textContent = `${correctCount}/26`;
+  const filled = correctCount % 5;
+  gaugeStars.forEach((s, i) => s.classList.toggle('filled', i < filled));
+}
+
+// ── 보너스 직전 연출용: 게이지 별 5개 모두 점등 ─────────
+function fillAllGaugeStars() {
+  gaugeStars.forEach(s => s.classList.add('filled'));
+}
+
+// ── 화면 너비에 따라 별 수 결정 후 다음 문제 세팅 ────────
+function nextQuestion() {
+  waitingForNext = false;
+  if (alphabetQueue.length === 0) shuffleQueue();
+  currentLetter = alphabetQueue.shift();
+
+  const starCount = W < 1280 ? 3 : 4;   // 좁은 화면엔 별 3개
+
+  const pool = ALPHABETS.filter(l => l !== currentLetter);
+  const wrongs = [];
+  while (wrongs.length < starCount - 1) {
+    const l = pool[Math.floor(Math.random() * pool.length)];
+    if (!wrongs.includes(l)) wrongs.push(l);
+  }
+
+  stars = [];
+  for (const letter of [currentLetter, ...wrongs].sort(() => Math.random() - 0.5)) {
+    const pos = randomPos(stars);
+    stars.push({
+      x: pos.x, y: pos.y, letter,
+      isCorrect:  letter === currentLetter,
+      phase:      Math.random() * Math.PI * 2,
+      alive:      true,
+      shakeUntil: 0
+    });
+  }
+
+  updateHUD();
+  if (questionTimer) clearTimeout(questionTimer);
+  questionTimer = setTimeout(questionSound, 2000);
+}
+
+// ── AudioContext 초기화 (autoplay policy 대응) ────────────
+function ensureAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+// ── TTS로 현재 알파벳 읽어주기 ───────────────────────────
+function questionSound() {
+  if (!window.speechSynthesis) return;
+  window.speechSynthesis.cancel();
+  const utter = new SpeechSynthesisUtterance(currentLetter);
+  utter.lang = 'en-US'; utter.rate = 0.8; utter.pitch = 1.1; utter.volume = 1.0;
+  const voices = window.speechSynthesis.getVoices();
+  const pref   = voices.find(v => v.lang.startsWith('en') && v.name.toLowerCase().includes('female'))
+              || voices.find(v => v.lang.startsWith('en'));
+  if (pref) utter.voice = pref;
+  window.speechSynthesis.speak(utter);
+}
+
+// ── 정답 효과음: C5→E5→G5 상승 아르페지오 ───────────────
+function correctSound() {
+  ensureAudio();
+  const ac = audioCtx, now = ac.currentTime + 0.05;
+  [523, 659, 784].forEach((freq, i) => {
+    const osc = ac.createOscillator(), gain = ac.createGain();
+    osc.connect(gain); gain.connect(ac.destination);
+    osc.type = 'sine'; osc.frequency.value = freq;
+    const start = now + i * 0.12, hold = i === 2 ? 0.32 : 0.10;
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(0.5, start + 0.01);
+    gain.gain.setValueAtTime(0.5, start + hold);
+    gain.gain.linearRampToValueAtTime(0, start + hold + 0.12);
+    osc.start(start); osc.stop(start + hold + 0.15);
+  });
+}
+
+// ── 오답 효과음: 부드러운 하강 사인파 ───────────────────
+function wrongSound() {
+  ensureAudio();
+  const ac = audioCtx, now = ac.currentTime + 0.05;
+  const osc = ac.createOscillator(), gain = ac.createGain();
+  osc.connect(gain); gain.connect(ac.destination);
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(220, now);
+  osc.frequency.linearRampToValueAtTime(180, now + 0.3);
+  gain.gain.setValueAtTime(0, now);
+  gain.gain.linearRampToValueAtTime(0.5, now + 0.03);
+  gain.gain.linearRampToValueAtTime(0, now + 0.3);
+  osc.start(now); osc.stop(now + 0.35);
+}
+
+// ── 보너스 효과음: C5→E5→G5→C6 4음 상승 ────────────────
+function bonusSound() {
+  ensureAudio();
+  const ac = audioCtx, now = ac.currentTime + 0.05;
+  [523, 659, 784, 1047].forEach((freq, i) => {
+    const osc = ac.createOscillator(), gain = ac.createGain();
+    osc.connect(gain); gain.connect(ac.destination);
+    osc.type = 'sine'; osc.frequency.value = freq;
+    const start = now + i * 0.10;
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(0.45, start + 0.01);
+    gain.gain.setValueAtTime(0.45, start + 0.08);
+    gain.gain.linearRampToValueAtTime(0, start + 0.20);
+    osc.start(start); osc.stop(start + 0.25);
+  });
+}
+
+// ── 완주 팡파레: C4→E4→G4→C5 sine+triangle 혼합 ─────────
+function fanfareSound() {
+  ensureAudio();
+  const ac = audioCtx, now = ac.currentTime + 0.05;
+  [262, 330, 392, 523].forEach((freq, i) => {
+    ['sine', 'triangle'].forEach(type => {
+      const osc = ac.createOscillator(), gain = ac.createGain();
+      osc.connect(gain); gain.connect(ac.destination);
+      osc.type = type; osc.frequency.value = freq;
+      const start = now + i * 0.25, vol = type === 'sine' ? 0.4 : 0.2;
+      gain.gain.setValueAtTime(0, start);
+      gain.gain.linearRampToValueAtTime(vol, start + 0.02);
+      gain.gain.setValueAtTime(vol, start + 0.20);
+      gain.gain.linearRampToValueAtTime(0, start + 0.30);
+      osc.start(start); osc.stop(start + 0.35);
+    });
+  });
+}
+
+// ── 힌트 재생 ────────────────────────────────────────────
+function repeatSound() { questionSound(); }
+
+// ── 5각별 외형 그리기 ─────────────────────────────────────
+function drawStar(x, y, ro, ri, alpha) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(x, y);
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const angle = (Math.PI / 5) * i - Math.PI / 2;
+    const r = i % 2 === 0 ? ro : ri;
+    ctx.lineTo(Math.cos(angle) * r, Math.sin(angle) * r);
+  }
+  ctx.closePath();
+  ctx.fillStyle   = CONFIG.starFill;
+  ctx.fill();
+  ctx.strokeStyle = CONFIG.starColor;
+  ctx.lineWidth   = 4;
+  ctx.stroke();
+  ctx.restore();
+}
+
+// ── 별 안 알파벳 Fredoka One 폰트로 그리기 ───────────────
+function drawStarLetter(x, y, letter, alpha) {
+  ctx.save();
+  ctx.globalAlpha  = alpha;
+  ctx.font         = `72px ${CONFIG.fontFamily}`;
+  ctx.fillStyle    = '#ffffff';
+  ctx.textAlign    = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor  = 'rgba(255,193,7,0.85)';
+  ctx.shadowBlur   = 18;
+  ctx.fillText(letter, x, y);
+  ctx.restore();
+}
+
+// ── 정답 폭발 파티클 20개 생성 ───────────────────────────
+const PARTICLE_COLORS = ['#FFD700', '#FF69B4', '#87CEEB', '#FF8C00', '#ADFF2F'];
+
+function spawnParticles(x, y) {
+  for (let i = 0; i < CONFIG.particleCount; i++) {
+    const angle = Math.random() * Math.PI * 2, speed = 3 + Math.random() * 5;
+    particles.push({
+      x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+      color: PARTICLE_COLORS[Math.floor(Math.random() * PARTICLE_COLORS.length)],
+      life: 60, maxLife: 60
+    });
+  }
+}
+
+// ── 소형 5각별 파티클 그리기 ─────────────────────────────
+function drawParticleStar(x, y, r, color, alpha) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(x, y);
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const angle = (Math.PI / 5) * i - Math.PI / 2;
+    const rad = i % 2 === 0 ? r : r * 0.4;
+    ctx.lineTo(Math.cos(angle) * rad, Math.sin(angle) * rad);
+  }
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.restore();
+}
+
+// ── 보너스 샤워 파티클 80개 생성 ────────────────────────
+const CONFETTI_COLORS = ['#FFD700', '#FF69B4', '#87CEEB', '#ADFF2F', '#FF8C00'];
+
+function spawnConfetti() {
+  for (let i = 0; i < CONFIG.confettiCount; i++) {
+    confetti.push({
+      x: Math.random() * W, y: -10 - Math.random() * 50,
+      vx: (Math.random() - 0.5) * 3, vy: 1 + Math.random() * 3,
+      color: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
+      life: 120, maxLife: 120
+    });
+  }
+}
+
+// ── 보너스 팝업 표시 후 2.5초 뒤 자동 숨김 ─────────────
+function showBonusGif() {
+  if (bonusGifTimer) clearTimeout(bonusGifTimer);
+  // 애니메이션 재재생을 위해 클래스 리셋
+  bonusGifWrap.classList.remove('active');
+  bonusAnim.style.animation = 'none';
+  bonusAnim.querySelectorAll('.bonus-icon,.bonus-text,.bonus-sub').forEach(el => el.style.animation = 'none');
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    bonusAnim.style.animation = '';
+    bonusAnim.querySelectorAll('.bonus-icon,.bonus-text,.bonus-sub').forEach(el => el.style.animation = '');
+    bonusGifWrap.classList.add('active');
+  }));
+  bonusGifTimer = setTimeout(() => bonusGifWrap.classList.remove('active'), 2500);
+}
+
+// ── 5개 달성 보너스 이펙트 (GIF + 샤워 + 효과음) ─────────
+function bonusEffect() {
+  bonusSound();
+  showBonusGif();
+  spawnConfetti();
+  updateHUD();
+}
+
+// ── 정답 직후 화면 순간 flash (0 → 0.15 → 0) ────────────
+function flashEffect() {
+  flashOverlay.style.transition = 'none';
+  flashOverlay.style.background = 'rgba(255,255,255,0.15)';
+  requestAnimationFrame(() => {
+    flashOverlay.style.transition = 'background 0.45s ease-out';
+    flashOverlay.style.background = 'rgba(255,255,255,0)';
+  });
+}
+
+// ── A~Z 완주 축하 화면 (3초 카운트다운 후 재시작) ─────────
+function celebrationScreen() {
+  fanfareSound();
+  celebrationDiv.classList.add('active');
+  let remaining = 3;
+  celeCountdown.textContent = `${remaining}초 후 다시 시작...`;
+  const tick = setInterval(() => {
+    remaining--;
+    if (remaining > 0) {
+      celeCountdown.textContent = `${remaining}초 후 다시 시작...`;
+    } else {
+      clearInterval(tick);
+      celebrationDiv.classList.remove('active');
+      correctCount = 0;
+      shuffleQueue();
+      nextQuestion();
+    }
+  }, 1000);
+}
+
+// ── 배경: 네이비 + twinkle 흰 점 ────────────────────────
+function drawBackground(t) {
+  ctx.fillStyle = '#0a0e27';
+  ctx.fillRect(0, 0, W, H);
+  for (const s of bgStars) {
+    const a = 0.3 + 0.4 * (0.5 + 0.5 * Math.sin(t * s.speed + s.phase));
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(255,255,255,${a})`;
+    ctx.fill();
+  }
+}
+
+// ── 별 모양 커서 (별 위: 골드, 기본: 흰색) ───────────────
+function drawCursor(x, y) {
+  const ro = 13, ri = 5;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const angle = (Math.PI / 5) * i - Math.PI / 2;
+    const r = i % 2 === 0 ? ro : ri;
+    ctx.lineTo(Math.cos(angle) * r, Math.sin(angle) * r);
+  }
+  ctx.closePath();
+  ctx.fillStyle   = cursorOnStar ? CONFIG.starColor : 'rgba(255,255,255,0.92)';
+  ctx.shadowColor = cursorOnStar ? 'rgba(255,193,7,0.9)' : 'rgba(255,255,255,0.5)';
+  ctx.shadowBlur  = 10;
+  ctx.fill();
+  ctx.restore();
+}
+
+// ── 메인 애니메이션 루프 ──────────────────────────────────
+function loop(ts) {
+  const t   = ts / 1000;
+  const now = performance.now();
+
+  drawBackground(t);
+
+  // 알파벳 별 (twinkle + 오답 흔들기 3회 진동)
+  for (const s of stars) {
+    if (!s.alive) continue;
+    const twinkle = 0.6 + 0.4 * (0.5 + 0.5 * Math.sin(t * Math.PI + s.phase));
+    const sx = s.shakeUntil > now
+      ? s.x + Math.sin(now * Math.PI * 2 / 150) * CONFIG.shakePx
+      : s.x;
+    drawStar(sx, s.y, CONFIG.starRadiusOuter, CONFIG.starRadiusInner, twinkle);
+    drawStarLetter(sx, s.y, s.letter, twinkle);
+  }
+
+  // 정답 파티클 (소형 5각별)
+  particles = particles.filter(p => p.life > 0);
+  for (const p of particles) {
+    p.x += p.vx; p.y += p.vy; p.vy += 0.15; p.life--;
+    drawParticleStar(p.x, p.y, 16, p.color, p.life / p.maxLife);
+  }
+
+  // 보너스 샤워 (원형)
+  confetti = confetti.filter(c => c.life > 0 && c.y < H + 20);
+  for (const c of confetti) {
+    c.x += c.vx; c.y += c.vy; c.vy += 0.3; c.life--;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, c.life / 30);
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, 4, 0, Math.PI * 2);
+    ctx.fillStyle = c.color;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  drawCursor(mouseX, mouseY);  // 커서는 항상 최상단
+
+  rafId = requestAnimationFrame(loop);
+}
+
+// ── 일시정지 / 재개 토글 ──────────────────────────────────
+function togglePause() {
+  isPaused = !isPaused;
+  if (isPaused) {
+    cancelAnimationFrame(rafId);
+    pauseOverlay.classList.add('active');
+    pauseBtn.textContent = '▶';
+    if (questionTimer) { clearTimeout(questionTimer); questionTimer = null; }
+    window.speechSynthesis.cancel();
+  } else {
+    pauseOverlay.classList.remove('active');
+    pauseBtn.textContent = '⏸';
+    rafId = requestAnimationFrame(loop);
+  }
+}
+
+// ── 클릭 판정: 정답 / 오답 분기 ──────────────────────────
+canvas.addEventListener('click', (e) => {
+  ensureAudio();
+  if (waitingForNext || isPaused) return;
+  const mx = e.clientX, my = e.clientY;
+
+  for (const s of stars) {
+    if (!s.alive) continue;
+    const dx = mx - s.x, dy = my - s.y;
+    if (Math.sqrt(dx*dx + dy*dy) > CONFIG.hitRadius) continue;
+
+    if (s.isCorrect) {
+      s.alive = false;
+      spawnParticles(s.x, s.y);
+      correctSound();
+      flashEffect();
+      correctCount++;
+      waitingForNext = true;
+
+      if (correctCount === 26) {
+        hudProgress.textContent = '26/26';
+        setTimeout(celebrationScreen, 800);
+      } else if (correctCount % 5 === 0) {
+        fillAllGaugeStars();
+        hudProgress.textContent = `${correctCount}/26`;
+        setTimeout(bonusEffect, 400);
+        setTimeout(nextQuestion, 1600);
+      } else {
+        updateHUD();
+        setTimeout(nextQuestion, 1500);
+      }
+    } else {
+      s.shakeUntil = performance.now() + CONFIG.shakeDuration;
+      wrongSound();
+    }
+    break;
+  }
+});
+
+// ── 마우스 위치 + 커서 hover 상태 추적 ───────────────────
+window.addEventListener('mousemove', (e) => {
+  mouseX = e.clientX;
+  mouseY = e.clientY;
+  cursorOnStar = stars.some(s => {
+    if (!s.alive) return false;
+    const dx = mouseX - s.x, dy = mouseY - s.y;
+    return Math.sqrt(dx*dx + dy*dy) <= CONFIG.hitRadius;
+  });
+});
+
+// ── HUD 버튼 이벤트 ───────────────────────────────────────
+hintBtn.addEventListener('click',  () => { ensureAudio(); repeatSound(); });
+pauseBtn.addEventListener('click', togglePause);
+
+// ── 디버그용: 완주 직전(25/26) 상태로 점프 ───────────────
+window.skipToEnd = function () {
+  if (questionTimer) clearTimeout(questionTimer);
+  correctCount   = 25;
+  alphabetQueue  = [ALPHABETS[Math.floor(Math.random() * 26)]];
+  waitingForNext = false;
+  nextQuestion();
+  console.log(`skipToEnd(): 25/26 → "${currentLetter}" 맞히면 완주 화면이 뜹니다.`);
+};
+
+// ── 초기화 ────────────────────────────────────────────────
+window.addEventListener('resize', resize);
+resize();
+shuffleQueue();
+nextQuestion();
+rafId = requestAnimationFrame(loop);
+
+console.log('✅ QA 완료 — Alphabet Star 폴리싱 로드 완료');
+</script>
+</body>
+</html>
